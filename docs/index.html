@@ -190,13 +190,17 @@
 
       const id = url.searchParams.get('vbid');
       const page = url.searchParams.get('pageid');
+      // Two source-verified exceptions: the consultation module itself is not proof.
+      if (host === 'tayninh.gov.vn' && page === '36291' && id === '3669'
+        && title.startsWith('quyet dinh ban hanh danh muc thong tin phai duoc cong khai')) return 'other';
+      if (host === 'hatinh.gov.vn' && /\/du-thao-van-ban\/29e7a3b2-e205-4208-c1d1-08df57223b25$/.test(path)
+        && title.startsWith('quyet dinh bai bo quyet dinh so 16/2017/qd-ubnd')) return 'draft';
       const consultationIds = {'thainguyen.gov.vn':'36291', 'laocai.gov.vn':'95231', 'tayninh.gov.vn':'36291', 'sonla.gov.vn':'30187'};
       const specific = /\/(?:vi\/)?du-thao-van-ban\/[a-f0-9-]{32,36}$/.test(path)
         || /\/(?:exid)\/[a-f0-9-]{32,36}$/.test(path) && /\/lay-y-kien-nhan-dan-ve-du-thao-van-ban(?:-phap-luat)?\//.test(path)
         || (Boolean(consultationIds[host]) && consultationIds[host] === page && /^\d+$/.test(id || ''))
         || /\/(?:gop-y-du-thao|lay-y-kien-nhan-dan-ve-du-thao-van-ban)\/[^/]+\.html$/.test(path);
-      const draftForm = /^(?:(?:du thao|ho so du thao)\s+)?(?:quyet dinh|nghi quyet|to trinh|ke hoach|bao cao|quy che|quy dinh)\b/.test(title);
-      if (specific && (draft || draftForm)) return 'draft';
+      if (specific && draft && !/^(?:quyet dinh|ke hoach|nghi quyet)\s+(?:phe duyet|thong qua)\s+(?:ho so\s+)?du thao\b/.test(title)) return 'draft';
 
       if (!draft && (/\/he-thong-van-ban\//.test(path) || url.searchParams.has('p_steering')
         || /\/(?:thong-bao|thong-bao-chi-dao|thong-tin-chi-dao-dieu-hanh)\//.test(path) && /^(?:quyet dinh|ke hoach|chi thi)\b/.test(title))) return 'other';
