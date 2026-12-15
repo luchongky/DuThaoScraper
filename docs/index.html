@@ -52,7 +52,7 @@
     .section-heading { display: flex; justify-content: space-between; align-items: end; gap: 20px; margin-bottom: 19px; }
     .section-heading h2 { margin: 0; font-size: 21px; letter-spacing: -.03em; }
     .section-heading p { margin: 4px 0 0; color: var(--muted); font-size: 13px; }
-    .controls { display: grid; grid-template-columns: minmax(0, 1fr) 230px auto; gap: 11px; padding: 7px; border: 1px solid var(--line); border-radius: 15px; background: #f8fbfa; }
+    .controls { display: grid; grid-template-columns: minmax(0, 1fr) minmax(140px, 185px) minmax(175px, 220px) auto; gap: 11px; padding: 7px; border: 1px solid var(--line); border-radius: 15px; background: #f8fbfa; }
     .field { display: flex; align-items: center; min-width: 0; gap: 10px; padding: 0 13px; border: 1px solid transparent; border-radius: 10px; background: white; }
     .field:focus-within { border-color: #8dcac0; box-shadow: 0 0 0 3px rgba(29, 150, 137, .1); }
     .field svg { flex: 0 0 auto; width: 18px; color: var(--brand); }
@@ -127,19 +127,19 @@
         <div class="hero-content">
           <p class="eyebrow">Tra cứu chính sách công</p>
           <h1>Tìm đúng dự thảo.<br>Đọc nhanh hơn.</h1>
-          <p>Khám phá các dự thảo văn bản mới nhất từ tỉnh, thành trên toàn quốc trong một không gian rõ ràng và dễ sử dụng.</p>
+          <p>Tra cứu hồ sơ từ các nguồn địa phương đã kết nối. Đối chiếu trang nguồn trước khi sử dụng.</p>
         </div>
       </section>
 
       <section class="stats" aria-label="Tổng quan dữ liệu">
-        <div class="stat"><span class="stat-label">Tổng văn bản</span><strong class="stat-value" id="totalCount">—</strong></div>
+        <div class="stat"><span class="stat-label">Dự thảo theo bộ lọc</span><strong class="stat-value" id="totalCount">—</strong></div>
         <div class="stat"><span class="stat-label">Tỉnh, thành</span><strong class="stat-value" id="provinceCount">—</strong></div>
-        <div class="stat"><span class="stat-label">Cập nhật gần nhất</span><strong class="stat-value" id="lastUpdated">—</strong></div>
+        <div class="stat"><span class="stat-label">Ngoài nhóm dự thảo</span><strong class="stat-value" id="otherCount">—</strong></div>
       </section>
 
       <section class="workspace" aria-labelledby="searchHeading">
         <div class="section-heading">
-          <div><h2 id="searchHeading">Danh sách dự thảo</h2><p>Lọc theo từ khóa hoặc địa phương để tìm văn bản bạn cần.</p></div>
+          <div><h2 id="searchHeading">Danh sách dự thảo</h2><p>Mặc định hiện hồ sơ có dấu hiệu là dự thảo. Mục chưa rõ hoặc ngoài phạm vi được giữ riêng. Mở nguồn để xác nhận bản gốc.</p></div>
         </div>
         <div class="controls">
           <label class="field" aria-label="Tìm tên văn bản">
@@ -150,6 +150,7 @@
             <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M20 10c0 5-8 11-8 11S4 15 4 10a8 8 0 1 1 16 0Z"/><circle cx="12" cy="10" r="2.5"/></svg>
             <select id="province"><option value="">Tất cả tỉnh, thành</option></select>
           </label>
+          <label class="field" aria-label="Loại hồ sơ"><select id="docType"><option value="draft">Dự thảo theo bộ lọc</option><option value="review">Cần rà soát</option><option value="other">Ngoài danh sách dự thảo</option><option value="all">Tất cả bản ghi</option></select></label>
           <button class="btn" id="reload" type="button"><svg viewBox="0 0 24 24" width="17" fill="none" stroke="currentColor" stroke-width="2"><path d="M20 11a8.1 8.1 0 0 0-14.8-4L3 10"/><path d="M3 4v6h6M4 13a8.1 8.1 0 0 0 14.8 4L21 14"/><path d="M21 20v-6h-6"/></svg> Làm mới</button>
         </div>
         <div class="result-bar"><span id="status" class="status loading" role="status">Đang tải dữ liệu…</span><span id="resultHint"></span></div>
@@ -167,13 +168,41 @@
 
   <script>
     const byId = id => document.getElementById(id);
-    const query = byId('query'), province = byId('province'), results = byId('results'), more = byId('more'), reload = byId('reload');
+    const query = byId('query'), province = byId('province'), docType = byId('docType'), results = byId('results'), more = byId('more'), reload = byId('reload');
     const normalize = text => String(text || '').toLowerCase().normalize('NFD').replace(/[\u0300-\u036f]/g, '').replaceAll('đ', 'd');
-    const formatDate = value => {
-      const date = new Date(value);
-      if (Number.isNaN(date.getTime())) return '';
-      return new Intl.DateTimeFormat('vi-VN', { day: '2-digit', month: '2-digit', year: 'numeric' }).format(date);
-    };
+
+    // The legacy feed exposes only title, province, date and page link.
+    // Keep uncertain rows out of the default view rather than guessing.
+    function classifyDraft(row) {
+      const title = normalize(row.tieuDe).replace(/[\u200B-\u200D\uFEFF]/g, '').trim();
+      let url;
+      try { url = new URL(row.linkTrang); } catch { return 'review'; }
+      if (!/^https?:$/.test(url.protocol) || url.username || url.password) return 'review';
+      const host = url.hostname.toLowerCase().replace(/^www\./, '');
+      const path = url.pathname.toLowerCase().replace(/\/+$/, '');
+      const gov = host.endsWith('.gov.vn');
+      if (!gov || !title) return 'review';
+
+      const draft = /\bdu thao\b/.test(title);
+      const excluded = /\b(tiep thu[,]? giai trinh|dang ky xay dung|tham van danh gia tac dong moi truong|danh sach.{0,65}khen thuong|chuong trinh hanh dong cua nguoi ung cu)\b/.test(title);
+      const news = /\/(?:tin-chinh-tri|tin-moi|tin-tuc(?:-su-kien)?|tin-van-hoa-xa-hoi|thoi-su|tin-hoat-dong)(?:\/|$)/.test(path);
+      if (excluded || news) return 'other';
+
+      const id = url.searchParams.get('vbid');
+      const page = url.searchParams.get('pageid');
+      const consultationIds = {'thainguyen.gov.vn':'36291', 'laocai.gov.vn':'95231', 'tayninh.gov.vn':'36291', 'sonla.gov.vn':'30187'};
+      const specific = /\/(?:vi\/)?du-thao-van-ban\/[a-f0-9-]{32,36}$/.test(path)
+        || /\/(?:exid)\/[a-f0-9-]{32,36}$/.test(path) && /\/lay-y-kien-nhan-dan-ve-du-thao-van-ban(?:-phap-luat)?\//.test(path)
+        || (Boolean(consultationIds[host]) && consultationIds[host] === page && /^\d+$/.test(id || ''))
+        || /\/(?:gop-y-du-thao|lay-y-kien-nhan-dan-ve-du-thao-van-ban)\/[^/]+\.html$/.test(path);
+      const draftForm = /^(?:(?:du thao|ho so du thao)\s+)?(?:quyet dinh|nghi quyet|to trinh|ke hoach|bao cao|quy che|quy dinh)\b/.test(title);
+      if (specific && (draft || draftForm)) return 'draft';
+
+      if (!draft && (/\/he-thong-van-ban\//.test(path) || url.searchParams.has('p_steering')
+        || /\/(?:thong-bao|thong-bao-chi-dao|thong-tin-chi-dao-dieu-hanh)\//.test(path) && /^(?:quyet dinh|ke hoach|chi thi)\b/.test(title))) return 'other';
+      return 'review';
+    }
+    const typeNames = {draft: 'Dự thảo (theo dấu hiệu nguồn)', review: 'Cần rà soát', other: 'Ngoài danh sách dự thảo'};
     let documents = [], limit = 100;
 
     function setStatus(text, type = '') {
@@ -182,16 +211,15 @@
       node.className = `status ${type}`;
     }
     function renderStats() {
-      const provinces = new Set(documents.map(row => row.tinh).filter(Boolean));
-      const dates = documents.map(row => new Date(row.ngay)).filter(date => !Number.isNaN(date.getTime()));
-      const latest = dates.length ? new Date(Math.max(...dates)) : null;
-      byId('totalCount').textContent = documents.length.toLocaleString('vi-VN');
+      const drafts = documents.filter(row => row.kind === 'draft');
+      const provinces = new Set(drafts.map(row => row.tinh).filter(Boolean));
+      byId('totalCount').textContent = drafts.length.toLocaleString('vi-VN');
       byId('provinceCount').textContent = provinces.size.toLocaleString('vi-VN');
-      byId('lastUpdated').textContent = latest ? formatDate(latest) : '—';
+      byId('otherCount').textContent = (documents.length - drafts.length).toLocaleString('vi-VN');
     }
     function render() {
       const term = normalize(query.value.trim());
-      const matches = documents.filter(row => (!province.value || row.tinh === province.value) && normalize(row.tieuDe).includes(term));
+      const matches = documents.filter(row => (docType.value === 'all' || row.kind === docType.value) && (!province.value || normalize(String(row.tinh || '').trim()) === province.value) && normalize(row.tieuDe).includes(term));
       results.replaceChildren();
       if (!matches.length) {
         const empty = document.createElement('div');
@@ -205,8 +233,8 @@
           const body = document.createElement('div');
           const meta = document.createElement('div'); meta.className = 'result-meta';
           const place = document.createElement('span'); place.className = 'province-tag'; place.textContent = row.tinh || 'Chưa phân loại';
-          const date = document.createElement('span'); date.textContent = formatDate(row.ngay) || 'Chưa rõ ngày';
-          meta.append(place, date); body.append(meta);
+          const tag = document.createElement('span'); tag.textContent = typeNames[row.kind];
+          meta.append(place, tag); body.append(meta);
           const title = document.createElement(/^https?:\/\//i.test(row.linkTrang || '') ? 'a' : 'span');
           title.className = 'result-title'; title.textContent = row.tieuDe || 'Văn bản chưa có tiêu đề';
           if (title.tagName === 'A') { title.href = row.linkTrang; title.target = '_blank'; title.rel = 'noopener noreferrer'; }
@@ -226,16 +254,22 @@
         const response = await fetch('https://script.google.com/macros/s/AKfycbwU2Q885LjgO-t2sBxZFEfX7Ns9GY8lC7nquIBJIVJPe33SgO1BFwAZuqejuFe-cdZ3/exec?view=documents', { cache: 'no-store' });
         const data = await response.json();
         if (!response.ok || !Array.isArray(data)) throw Error();
-        documents = data;
+        documents = data.filter(row => row && typeof row === 'object' && !Array.isArray(row)).map(row => ({...row, kind: classifyDraft(row)}));
         const selected = province.value;
         province.replaceChildren(new Option('Tất cả tỉnh, thành', ''));
-        for (const name of [...new Set(data.map(row => row.tinh).filter(Boolean))].sort((a, b) => a.localeCompare(b, 'vi'))) province.add(new Option(name, name));
+        const names = new Map();
+        for (const row of documents) {
+          const name = String(row.tinh || '').trim();
+          if (name && !names.has(normalize(name))) names.set(normalize(name), name);
+        }
+        for (const [key, name] of [...names].sort((a, b) => a[1].localeCompare(b[1], 'vi'))) province.add(new Option(name, key));
         province.value = selected; limit = 100; renderStats(); render();
       } catch { setStatus('Chưa tải được dữ liệu. Vui lòng thử lại.', 'error'); results.innerHTML = '<div class="empty"><strong>Không thể kết nối dữ liệu</strong><span>Kiểm tra kết nối rồi bấm “Làm mới” để thử lại.</span></div>'; }
       finally { reload.disabled = false; }
     }
     query.addEventListener('input', () => { limit = 100; render(); });
     province.addEventListener('change', () => { limit = 100; render(); });
+    docType.addEventListener('change', () => { limit = 100; render(); });
     more.addEventListener('click', () => { limit += 100; render(); });
     reload.addEventListener('click', refresh);
     refresh();
