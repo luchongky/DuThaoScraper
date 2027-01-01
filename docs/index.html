@@ -76,6 +76,7 @@
     .province-tag { color: var(--brand); font-weight: 750; }
     .result-title { display: block; color: var(--ink); font-size: 15px; line-height: 1.45; font-weight: 700; text-decoration: none; }
     .result-title:hover { color: var(--brand); }
+    .result-actions { display: flex; align-items: center; gap: 14px; }
     .result-arrow { display: inline-flex; align-items: center; gap: 6px; color: var(--brand); font-size: 13px; font-weight: 750; text-decoration: none; white-space: nowrap; }
     .result-arrow svg { width: 16px; transition: transform .2s; }
     .result-arrow:hover svg { transform: translateX(3px); }
@@ -106,7 +107,7 @@
       .btn { min-height: 46px; }
       article { grid-template-columns: 34px minmax(0,1fr); gap: 11px; padding: 15px 13px; }
       .result-number { width: 30px; height: 30px; }
-      .result-arrow { grid-column: 2; justify-self: start; margin-top: 2px; }
+      .result-actions { grid-column: 2; justify-self: start; flex-wrap: wrap; margin-top: 2px; }
       footer { align-items: flex-start; flex-direction: column; gap: 10px; padding-left: 2px; padding-right: 2px; }
       .source-note { text-align: left; }
     }
@@ -211,7 +212,12 @@
           title.className = 'result-title'; title.textContent = row.tieuDe || 'Văn bản chưa có tiêu đề';
           if (title.tagName === 'A') { title.href = row.linkTrang; title.target = '_blank'; title.rel = 'noopener noreferrer'; }
           body.append(title); card.append(number, body);
-          if (title.tagName === 'A') { const link = document.createElement('a'); link.className = 'result-arrow'; link.href = row.linkTrang; link.target = '_blank'; link.rel = 'noopener noreferrer'; link.innerHTML = 'Mở văn bản <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M5 12h13M13 6l6 6-6 6"/></svg>'; card.append(link); }
+          const actions = document.createElement('div'); actions.className = 'result-actions';
+          if (/^https:\/\/drive\.google\.com\//i.test(row.linkDrive || '')) {
+            const drive = document.createElement('a'); drive.className = 'result-arrow'; drive.href = row.linkDrive; drive.target = '_blank'; drive.rel = 'noopener noreferrer'; drive.textContent = '📁 Drive'; actions.append(drive);
+          }
+          if (title.tagName === 'A') { const link = document.createElement('a'); link.className = 'result-arrow'; link.href = row.linkTrang; link.target = '_blank'; link.rel = 'noopener noreferrer'; link.innerHTML = 'Mở văn bản <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M5 12h13M13 6l6 6-6 6"/></svg>'; actions.append(link); }
+          if (actions.childElementCount) card.append(actions);
           results.append(card);
         }
       }
